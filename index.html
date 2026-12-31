@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#ff7b29" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>บันไดงูผจญภัย — เกมความรู้ทั่วไปในชีวิตประจำวัน</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Confetti Canvas สำหรับฉลองชัยชนะ -->
+  <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
+
+  <!-- ==================== หน้าเริ่มต้น / ตั้งชื่อเข้าเล่น ==================== -->
+  <section id="setupScreen" class="screen setup-screen active">
+    <div class="setup-container">
+      <header class="hero-header">
+        <div class="hero-badge">🎲 บอร์ดเกมความรู้รอบตัว</div>
+        <h1 class="hero-title">บันไดงูผจญภัย</h1>
+        <p class="hero-subtitle">ทอยลูกเต๋า กระโดดข้ามขั้น ฝ่าอุปสรรค ตอบคำถามความรู้ทั่วไปรับรางวัลสุดพิเศษ!</p>
+      </header>
+
+      <div class="card setup-card">
+        <!-- เลือกโหมดการเล่น -->
+        <div class="form-section">
+          <label class="section-label">🎮 โหมดการเล่น</label>
+          <div class="segmented-control" role="tablist">
+            <button type="button" class="seg-btn active" data-mode="ai" id="modeAiBtn">
+              <span class="seg-icon">🤖</span>
+              <span>แข่งกับบอท</span>
+            </button>
+            <button type="button" class="seg-btn" data-mode="pvp" id="modePvpBtn">
+              <span class="seg-icon">👥</span>
+              <span>เล่นกับเพื่อน (2–4 คน)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- เลือกขนาดกระดาน -->
+        <div class="form-section">
+          <label class="section-label">🗺️ ขนาดกระดาน</label>
+          <div class="segmented-control">
+            <button type="button" class="seg-btn active" data-size="64" id="size64Btn">
+              <span class="seg-icon">⚡</span>
+              <span>64 ช่อง (เหมาะกับมือถือ)</span>
+            </button>
+            <button type="button" class="seg-btn" data-size="100" id="size100Btn">
+              <span class="seg-icon">👑</span>
+              <span>100 ช่อง (คลาสสิก)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ตั้งชื่อเข้าเล่น -->
+        <div class="form-section">
+          <div class="section-header-row">
+            <label class="section-label">✏️ ตั้งชื่อเข้าเล่น & เลือกตัวละคร</label>
+            <div class="player-count-controls hidden" id="playerCountControls">
+              <button type="button" class="mini-circle-btn" id="removePlayerBtn" aria-label="ลดจำนวนผู้เล่น">−</button>
+              <span id="playerCountLabel">2 คน</span>
+              <button type="button" class="mini-circle-btn" id="addPlayerBtn" aria-label="เพิ่มจำนวนผู้เล่น">+</button>
+            </div>
+          </div>
+
+          <div id="playerInputsContainer" class="player-inputs-list">
+            <!-- สร้างแบบไดนามิกจาก game.js -->
+          </div>
+          <p id="setupError" class="error-text hidden"></p>
+        </div>
+
+        <button type="button" id="startGameBtn" class="btn btn-primary btn-xl btn-block">
+          🚀 เริ่มเกมผจญภัย!
+        </button>
+
+        <button type="button" id="openQrFromSetupBtn" class="btn btn-qr btn-block">
+          📱 สแกน QR Code เข้าเล่นบนมือถือ
+        </button>
+
+        <div class="setup-footer-actions">
+          <button type="button" id="openRulesFromSetupBtn" class="btn btn-soft">
+            📖 กติกา & ช่องพิเศษ
+          </button>
+          <button type="button" id="openHallBtn" class="btn btn-soft">
+            🏆 ทำเนียบผู้ชนะ
+          </button>
+        </div>
+      </div>
+
+      <!-- สรุปสัญลักษณ์สั้นๆ -->
+      <div class="legend-strip">
+        <span class="legend-chip chip-ladder">🪜 บันไดขึ้นขั้น</span>
+        <span class="legend-chip chip-snake">🐍 งูเลื้อยลง</span>
+        <span class="legend-chip chip-quiz">❓ คำถามรับรางวัล</span>
+        <span class="legend-chip chip-jump">🚀 กระโดดข้ามขั้น</span>
+        <span class="legend-chip chip-obstacle">🚧 ด่านอุปสรรค</span>
+        <span class="legend-chip chip-penalty">⚡ บทลงโทษ</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== หน้ากระดานเกม ==================== -->
+  <section id="gameScreen" class="screen game-screen">
+    <!-- แถบด้านบน -->
+    <header class="top-bar">
+      <div class="top-bar-left">
+        <span class="brand-mini">🐍🪜 บันไดงูผจญภัย</span>
+        <span class="board-mode-pill" id="boardModeBadge">64 ช่อง</span>
+      </div>
+      <div class="top-bar-actions">
+        <button type="button" class="icon-btn" id="qrTopBtn" title="สแกน QR เข้าเล่น" aria-label="สแกน QR">📱</button>
+        <button type="button" class="icon-btn" id="rulesBtn" title="กติกาและสัญลักษณ์" aria-label="กติกา">❓</button>
+        <button type="button" class="icon-btn" id="soundToggleBtn" title="เปิด/ปิดเสียง" aria-label="เสียง">🔊</button>
+        <button type="button" class="icon-btn" id="homeBtn" title="กลับหน้าแรก" aria-label="หน้าแรก">🏠</button>
+      </div>
+    </header>
+
+    <main class="game-layout">
+      <!-- แผงผู้เล่น (ด้านบนบนมือถือ / ด้านซ้ายบนเดสก์ท็อป) -->
+      <aside class="side-panel">
+        <div id="playersStatusList" class="players-status-list">
+          <!-- การ์ดสถานะผู้เล่น -->
+        </div>
+
+        <!-- กล่องควบคุมสำหรับเดสก์ท็อป + แสดงข้อความเหตุการณ์ -->
+        <div class="desktop-log-card">
+          <div class="log-card-title">📣 บันทึกการผจญภัย</div>
+          <ul id="eventLogList" class="event-log-list">
+            <li>ยินดีต้อนรับสู่บันไดงูผจญภัย!</li>
+          </ul>
+        </div>
+      </aside>
+
+      <!-- กระดานเกม -->
+      <section class="board-stage">
+        <div class="board-frame">
+          <div id="gameBoard" class="game-board" aria-label="กระดานเกมบันไดงู">
+            <!-- ช่องกระดานสร้างจาก JS -->
+          </div>
+          <!-- ชั้น SVG วาดงูและบันได -->
+          <svg id="boardOverlay" class="board-overlay" viewBox="0 0 800 800" preserveAspectRatio="none" aria-hidden="true"></svg>
+          <!-- ชั้นวางตัวหมากผู้เล่น -->
+          <div id="tokensLayer" class="tokens-layer"></div>
+          <!-- แบนเนอร์แจ้งเตือนสั้นกลางกระดาน -->
+          <div id="boardToast" class="board-toast hidden"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- แถบควบคุมลูกเต๋าด้านล่าง (เหมาะกับนิ้วโป้งบนสมาร์ทโฟน) -->
+    <footer class="control-dock">
+      <div class="status-banner" id="statusBanner">
+        <span id="statusText">พร้อมเริ่มต้น! กดทอยลูกเต๋าได้เลย</span>
+      </div>
+      <div class="dock-controls">
+        <div class="turn-indicator" id="turnIndicator">
+          <span class="turn-avatar" id="turnAvatar">🦊</span>
+          <div class="turn-meta">
+            <span class="turn-label">ตาของ</span>
+            <strong class="turn-name" id="turnName">ผู้เล่น 1</strong>
+          </div>
+        </div>
+
+        <button type="button" id="diceTapArea" class="dice-box" aria-label="ลูกเต๋า">
+          <div id="diceFace" class="dice-face face-1">
+            <span class="pip"></span>
+            <span class="pip"></span>
+            <span class="pip"></span>
+            <span class="pip"></span>
+            <span class="pip"></span>
+            <span class="pip"></span>
+            <span class="pip"></span>
+            <span class="pip"></span>
+            <span class="pip"></span>
+          </div>
+        </button>
+
+        <button type="button" id="rollDiceBtn" class="btn btn-primary btn-roll">
+          🎲 ทอยลูกเต๋า
+        </button>
+      </div>
+    </footer>
+  </section>
+
+  <!-- ==================== หน้าต่างคำถามความรู้ทั่วไป ==================== -->
+  <div id="quizModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card quiz-modal-card">
+      <div class="quiz-header">
+        <span class="quiz-context-badge" id="quizContextBadge">❓ ช่องคำถามรับรางวัล</span>
+        <span class="quiz-category-pill" id="quizCategoryPill">🥗 สุขภาพ</span>
+      </div>
+
+      <!-- แถบจับเวลา -->
+      <div class="timer-track">
+        <div id="quizTimerBar" class="timer-fill"></div>
+      </div>
+      <div class="timer-text-row">
+        <span id="quizSubHint" class="quiz-sub-hint">ตอบถูกเพื่อรับรางวัลพิเศษ!</span>
+        <span id="quizTimerText" class="quiz-timer-text">⏱️ 25 วิ</span>
+      </div>
+
+      <h2 id="quizQuestionText" class="quiz-question">กำลังโหลดคำถาม...</h2>
+
+      <div id="quizChoices" class="quiz-choices">
+        <!-- ปุ่มตัวเลือก 4 ข้อ -->
+      </div>
+
+      <!-- ผลลัพธ์ + เกร็ดความรู้ + รางวัล/บทลงโทษ -->
+      <div id="quizResultBox" class="quiz-result-box hidden">
+        <div id="quizVerdict" class="quiz-verdict"></div>
+        <div id="quizExplanation" class="quiz-explanation"></div>
+        <div id="quizOutcomeCard" class="quiz-outcome-card"></div>
+        <button type="button" id="quizContinueBtn" class="btn btn-primary btn-block">
+          ดำเนินการต่อ ✨
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== หน้าต่างแจ้งเหตุการณ์พิเศษ (บทลงโทษ / โล่ป้องกัน) ==================== -->
+  <div id="eventModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card event-modal-card">
+      <div id="eventIcon" class="event-big-icon">⚡</div>
+      <h2 id="eventTitle" class="event-title">เหตุการณ์พิเศษ</h2>
+      <p id="eventDesc" class="event-desc"></p>
+      <div id="eventActions" class="event-actions">
+        <button type="button" id="eventOkBtn" class="btn btn-primary btn-block">ตกลง</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== หน้าต่างฉลองผู้ชนะ ==================== -->
+  <div id="winModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card win-modal-card">
+      <div class="win-crown">🏆</div>
+      <div class="win-subtitle">ยินดีด้วย! ผู้พิชิตเส้นชัยคือ</div>
+      <div id="winnerAvatar" class="winner-avatar-big">🦊</div>
+      <h2 id="winnerName" class="winner-name">ชื่อผู้ชนะ</h2>
+
+      <div id="winAwardsGrid" class="win-awards-grid">
+        <!-- รางวัลพิเศษท้ายเกม -->
+      </div>
+
+      <div class="scoreboard-box">
+        <div class="scoreboard-title">📊 สรุปผลคะแนนผู้เล่น</div>
+        <div id="winScoreboardList" class="win-scoreboard-list"></div>
+      </div>
+
+      <div class="win-actions">
+        <button type="button" id="playAgainBtn" class="btn btn-primary">🔄 เล่นอีกครั้ง</button>
+        <button type="button" id="backToSetupBtn" class="btn btn-soft">🏠 เปลี่ยนผู้เล่น</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== หน้าต่างกติกา & สัญลักษณ์ ==================== -->
+  <div id="rulesModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card rules-modal-card">
+      <div class="modal-title-row">
+        <h2>📖 กติกา & ช่องพิเศษ</h2>
+        <button type="button" class="close-x-btn" data-close="rulesModal" aria-label="ปิด">✕</button>
+      </div>
+      <div class="rules-list">
+        <div class="rule-item">
+          <span class="rule-badge chip-ladder">🪜</span>
+          <div>
+            <strong>บันได (กระโดดขึ้นขั้น)</strong>
+            <p>เมื่อตกที่ตีนบันได จะปีนขึ้นไปยังช่องปลายบันไดทันที พร้อมรับ +15 แต้ม</p>
+          </div>
+        </div>
+        <div class="rule-item">
+          <span class="rule-badge chip-snake">🐍</span>
+          <div>
+            <strong>งู (อุปสรรคเลื้อยลง)</strong>
+            <p>เมื่อตกที่หัวงู จะไหลลงไปยังปลายหางงู ยกเว้นมี <strong>🛡️ โล่พิทักษ์</strong> จะช่วยป้องกันได้ทันที!</p>
+          </div>
+        </div>
+        <div class="rule-item">
+          <span class="rule-badge chip-quiz">❓</span>
+          <div>
+            <strong>ช่องคำถามความรู้ทั่วไป</strong>
+            <p>ตอบคำถามชีวิตประจำวันภายใน 25 วินาที <strong>ตอบถูก</strong> สุ่มรับรางวัลพิเศษ (🚀 กระโดด +3 ช่อง, 🛡️ โล่กันงู, 🎲 ทอยฟรี, 💎 +60 แต้ม) <strong>ตอบผิด</strong> โดนบทลงโทษถอยหลัง 2 ช่อง</p>
+          </div>
+        </div>
+        <div class="rule-item">
+          <span class="rule-badge chip-jump">🚀</span>
+          <div>
+            <strong>สปริงกระโดดข้ามขั้น</strong>
+            <p>ดีดตัวกระโดดข้ามไปข้างหน้าทันที +4 ช่อง พร้อมรับ +20 แต้ม</p>
+          </div>
+        </div>
+        <div class="rule-item">
+          <span class="rule-badge chip-obstacle">🚧</span>
+          <div>
+            <strong>ด่านอุปสรรค</strong>
+            <p>ต้องตอบคำถามความรู้ทั่วไปให้ถูกเพื่อฝ่าด่าน (รับ +20 แต้ม) หากตอบผิดจะโดนบทลงโทษ (ถอยหลังหรือพักเดิน 1 ตา)</p>
+          </div>
+        </div>
+        <div class="rule-item">
+          <span class="rule-badge chip-penalty">⚡</span>
+          <div>
+            <strong>ช่องบทลงโทษ</strong>
+            <p>สุ่มรับบทลงโทษ เช่น ถอยหลัง 2–3 ช่อง หรือหยุดเดิน 1 ตา (สามารถใช้ 🛡️ โล่พิทักษ์ป้องกันได้)</p>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="btn btn-primary btn-block" data-close="rulesModal">เข้าใจแล้ว ลุยเลย!</button>
+    </div>
+  </div>
+
+  <!-- ==================== หน้าต่างทำเนียบผู้ชนะ ==================== -->
+  <div id="hallModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card rules-modal-card">
+      <div class="modal-title-row">
+        <h2>🏆 ทำเนียบผู้ชนะ</h2>
+        <button type="button" class="close-x-btn" data-close="hallModal" aria-label="ปิด">✕</button>
+      </div>
+      <div id="hallList" class="hall-list"></div>
+      <div class="hall-footer">
+        <button type="button" id="clearHallBtn" class="btn btn-soft btn-sm">ล้างสถิติ</button>
+        <button type="button" class="btn btn-primary" data-close="hallModal">ปิดหน้าต่าง</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== หน้าต่างสแกน QR Code เข้าเล่น ==================== -->
+  <div id="qrModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card qr-modal-card">
+      <div class="modal-title-row">
+        <h2>📱 สแกน QR เข้าเล่นเกม</h2>
+        <button type="button" class="close-x-btn" data-close="qrModal" aria-label="ปิด">✕</button>
+      </div>
+
+      <p id="qrModeHint" class="qr-mode-hint">ใช้กล้องสมาร์ทโฟนสแกน QR Code เพื่อเปิดเกมได้ทันที</p>
+
+      <div class="qr-preview-frame">
+        <canvas id="qrCanvas"></canvas>
+        <span class="qr-brand-tag">🐍🪜 บันไดงูผจญภัย</span>
+      </div>
+
+      <div class="qr-url-edit-group">
+        <label for="qrUrlInput" class="qr-input-label">ลิงก์ทางเข้าเล่น (แก้ไขได้หากอัปโหลดขึ้นเว็บ)</label>
+        <input
+          type="url"
+          id="qrUrlInput"
+          class="name-input qr-url-input"
+          placeholder="http://192.168.x.x:8765/"
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="qr-actions-grid">
+        <button type="button" id="copyQrUrlBtn" class="btn btn-soft btn-sm">📋 คัดลอกลิงก์</button>
+        <button type="button" id="downloadQrBtn" class="btn btn-soft btn-sm">💾 บันทึกรูป QR</button>
+      </div>
+
+      <a href="qr.html" target="_blank" rel="noopener" class="btn btn-primary btn-block qr-poster-link">
+        🖨️ เปิดหน้าโปสเตอร์สแกนเต็มจอ
+      </a>
+    </div>
+  </div>
+
+  <script src="qrcode.js"></script>
+  <script src="questions.js"></script>
+  <script src="audio.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
