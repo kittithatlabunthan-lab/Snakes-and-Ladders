@@ -89,15 +89,31 @@
     questionDeck: [],
     quizTimerId: null,
     confettiAnimId: null,
-    toastTimerId: null
+    toastTimerId: null,
+    lastTurnFx: { sound: null, toast: null, logMsg: null },
+    online: {
+      active: false,
+      client: null,
+      roomCode: null,
+      myPlayerId: null,
+      isHost: false,
+      backend: null,
+      roomUrl: "",
+      eventQueue: [],
+      processingQueue: false
+    }
   };
 
   // ==================== DOM References ====================
   const el = {
     setupScreen: document.getElementById("setupScreen"),
+    onlineLobbyScreen: document.getElementById("onlineLobbyScreen"),
     gameScreen: document.getElementById("gameScreen"),
     modeAiBtn: document.getElementById("modeAiBtn"),
     modePvpBtn: document.getElementById("modePvpBtn"),
+    modeOnlineBtn: document.getElementById("modeOnlineBtn"),
+    joinInviteBanner: document.getElementById("joinInviteBanner"),
+    joinInviteCodeLabel: document.getElementById("joinInviteCodeLabel"),
     size64Btn: document.getElementById("size64Btn"),
     size100Btn: document.getElementById("size100Btn"),
     playerCountControls: document.getElementById("playerCountControls"),
@@ -107,9 +123,27 @@
     playerInputsContainer: document.getElementById("playerInputsContainer"),
     setupError: document.getElementById("setupError"),
     startGameBtn: document.getElementById("startGameBtn"),
+    onlineActionBox: document.getElementById("onlineActionBox"),
+    createRoomBtn: document.getElementById("createRoomBtn"),
+    joinRoomCodeInput: document.getElementById("joinRoomCodeInput"),
+    joinRoomBtn: document.getElementById("joinRoomBtn"),
     openRulesFromSetupBtn: document.getElementById("openRulesFromSetupBtn"),
     openHallBtn: document.getElementById("openHallBtn"),
     openQrFromSetupBtn: document.getElementById("openQrFromSetupBtn"),
+
+    leaveLobbyBtn: document.getElementById("leaveLobbyBtn"),
+    lobbyTransportBadge: document.getElementById("lobbyTransportBadge"),
+    lobbyRoomCode: document.getElementById("lobbyRoomCode"),
+    copyLobbyLinkBtn: document.getElementById("copyLobbyLinkBtn"),
+    copyLobbyCodeBtn: document.getElementById("copyLobbyCodeBtn"),
+    lobbyQrCanvas: document.getElementById("lobbyQrCanvas"),
+    lobbyPlayerCount: document.getElementById("lobbyPlayerCount"),
+    lobbyPlayersList: document.getElementById("lobbyPlayersList"),
+    lobbyError: document.getElementById("lobbyError"),
+    lobbyHostControls: document.getElementById("lobbyHostControls"),
+    lobbyStartBtn: document.getElementById("lobbyStartBtn"),
+    lobbyStartWithBotBtn: document.getElementById("lobbyStartWithBotBtn"),
+    lobbyGuestNotice: document.getElementById("lobbyGuestNotice"),
 
     boardModeBadge: document.getElementById("boardModeBadge"),
     qrTopBtn: document.getElementById("qrTopBtn"),
@@ -274,8 +308,17 @@
 
   // ==================== หน้าตั้งชื่อเข้าเล่น (Setup Screen) ====================
   function renderPlayerSetupInputs() {
-    const count = state.mode === "ai" ? 1 : state.pvpCount;
-    el.playerCountControls.classList.toggle("hidden", state.mode === "ai");
+    const isPvp = state.mode === "pvp";
+    const isOnline = state.mode === "online";
+    const count = isPvp ? state.pvpCount : 1;
+
+    el.playerCountControls.classList.toggle("hidden", !isPvp);
+    el.startGameBtn.classList.toggle("hidden", isOnline);
+    el.onlineActionBox.classList.toggle("hidden", !isOnline);
+    if (!isOnline) {
+      el.joinInviteBanner.classList.add("hidden");
+    }
+
     el.playerCountLabel.textContent = `${state.pvpCount} คน`;
     el.removePlayerBtn.disabled = state.pvpCount <= 2;
     el.addPlayerBtn.disabled = state.pvpCount >= 4;
@@ -288,7 +331,7 @@
       card.className = "player-input-card";
 
       const defaultPlaceholder =
-        state.mode === "ai"
+        !isPvp
           ? "พิมพ์ชื่อเข้าเล่น เช่น ต้นกล้า..."
           : `พิมพ์ชื่อผู้เล่นคนที่ ${i + 1}`;
 
@@ -441,15 +484,23 @@
     state.currentTurn = 0;
     state.isBusy = false;
     state.isGameOver = false;
+    state.lastTurnFx = { sound: null, toast: null, logMsg: null };
     state.questionDeck = shuffleArray(QUIZ_QUESTIONS);
 
     el.setupScreen.classList.remove("active");
+    el.onlineLobbyScreen.classList.remove("active");
     el.gameScreen.classList.add("active");
     el.winModal.classList.add("hidden");
-    el.boardModeBadge.textContent = `${state.boardSize} ช่อง`;
+    el.boardModeBadge.textContent = state.online.active
+      ? `🌐 #${state.online.roomCode} • ${state.boardSize} ช่อง`
+      : `${state.boardSize} ช่อง`;
 
     el.eventLogList.innerHTML = "";
-    addLog(`🎉 เริ่มการผจญภัยบนกระดาน ${state.boardSize} ช่อง!`);
+    addLog(
+      state.online.active
+        ? `🌐 เริ่มเกมออนไลน์ห้อง #${state.online.roomCode} (${state.boardSize} ช่อง)`
+        : `🎉 เริ่มการผจญภัยบนกระดาน ${state.boardSize} ช่อง!`
+    );
 
     buildBoardGrid();
     drawSnakesAndLaddersSVG();
@@ -763,10 +814,20 @@
     el.turnAvatar.style.borderColor = active.color;
     el.turnName.textContent = active.name;
 
-    const canHumanRoll = !state.isBusy && !state.isGameOver && !active.isBot;
+    const isMyOnlineTurn = !state.online.active || active.id === state.online.myPlayerId;
+    const canHumanRoll = !state.isBusy && !state.isGameOver && !active.isBot && isMyOnlineTurn;
     el.rollDiceBtn.disabled = !canHumanRoll;
     el.diceTapArea.disabled = !canHumanRoll;
-    el.rollDiceBtn.textContent = active.isBot ? "🤖 บอทกำลังเล่น..." : "🎲 ทอยลูกเต๋า";
+
+    if (active.isBot) {
+      el.rollDiceBtn.textContent = "🤖 บอทกำลังเล่น...";
+    } else if (state.online.active && !isMyOnlineTurn) {
+      el.rollDiceBtn.textContent = `⏳ รอ ${active.name}...`;
+    } else if (state.online.active) {
+      el.rollDiceBtn.textContent = "🎲 ทอยลูกเต๋า (ตาคุณ!)";
+    } else {
+      el.rollDiceBtn.textContent = "🎲 ทอยลูกเต๋า";
+    }
 
     renderPlayersStatus();
     positionAllTokens();
@@ -800,13 +861,35 @@
     if (tile) tile.classList.add("tile-highlight");
   }
 
+  function clonePlayers(list = state.players) {
+    return list.map((p) => ({ ...p }));
+  }
+
+  function recordTurnFx(sound, toast, logMsg) {
+    state.lastTurnFx = { sound, toast, logMsg };
+  }
+
+  async function broadcastOnline(event) {
+    if (!state.online.active || !state.online.client) return;
+    try {
+      await state.online.client.sendEvent(event);
+    } catch (_) {}
+  }
+
   // ==================== ระบบทอยลูกเต๋าและเดินหมาก ====================
   async function handleRollDice() {
     if (state.isBusy || state.isGameOver) return;
     const player = state.players[state.currentTurn];
     if (!player) return;
 
+    if (state.online.active) {
+      const canAct =
+        player.id === state.online.myPlayerId || (player.isBot && state.online.isHost);
+      if (!canAct) return;
+    }
+
     state.isBusy = true;
+    state.lastTurnFx = { sound: null, toast: null, logMsg: null };
     el.rollDiceBtn.disabled = true;
     el.diceTapArea.disabled = true;
 
@@ -818,10 +901,24 @@
       addLog(skipMsg);
       showBoardToast(skipMsg, 1500);
       renderPlayersStatus();
+      recordTurnFx("penalty", skipMsg, skipMsg);
       await sleep(1400);
-      advanceTurn(false);
+      await advanceTurn(false);
       return;
     }
+
+    // สุ่มแต้มลูกเต๋าและแจ้งผู้เล่นคนอื่นในห้องทันที
+    const rolled = Math.floor(Math.random() * 6) + 1;
+    const fromPos = player.pos;
+    const targetPos = Math.min(state.boardSize, player.pos + rolled);
+
+    broadcastOnline({
+      type: "ROLL_START",
+      playerId: player.id,
+      rolled,
+      fromPos,
+      toPos: targetPos
+    });
 
     // แอนิเมชันทอยลูกเต๋า
     soundFX.playDiceRoll();
@@ -830,14 +927,12 @@
     el.diceFace.classList.add("rolling");
 
     const rollTicks = 9;
-    let rolled = 1;
     for (let i = 0; i < rollTicks; i++) {
       const tempFace = Math.floor(Math.random() * 6) + 1;
       el.diceFace.className = `dice-face rolling face-${tempFace}`;
       await sleep(60);
     }
 
-    rolled = Math.floor(Math.random() * 6) + 1;
     el.diceFace.className = `dice-face face-${rolled}`;
     soundFX.vibrate([25, 30, 25]);
 
@@ -848,12 +943,11 @@
     await sleep(320);
 
     // เดินทีละช่องแบบกระโดด
-    const targetPos = Math.min(state.boardSize, player.pos + rolled);
     await animateStepByStep(player, targetPos);
 
     // ตรวจชัยชนะ
     if (player.pos >= state.boardSize) {
-      await handlePlayerWin(player);
+      await handlePlayerWin(player, false);
       return;
     }
 
@@ -862,17 +956,17 @@
 
     // ตรวจชัยชนะอีกครั้ง (กรณีได้รางวัลกระโดดข้ามขั้นถึงเส้นชัย)
     if (player.pos >= state.boardSize) {
-      await handlePlayerWin(player);
+      await handlePlayerWin(player, false);
       return;
     }
 
-    // ทอยได้ 6 แถมสิทธิ์ทอยเบิ้ลหรือเฉพาะรางวัล? (ให้ทอยเบิ้ลเมื่อได้รางวัลเพื่อสมดุลเกม หรือทอย 6 ได้โบนัส +5 แต้ม)
+    // ทอยได้ 6 รับโบนัส +5 แต้ม
     if (rolled === 6 && !extraTurn) {
       player.score += 5;
       addLog(`✨ ${player.name} ทอยได้ 6 รับโบนัส +5 แต้ม!`);
     }
 
-    advanceTurn(extraTurn);
+    await advanceTurn(extraTurn);
   }
 
   async function animateStepByStep(player, targetPos) {
@@ -918,6 +1012,7 @@
       setStatus(msg);
       addLog(msg);
       showBoardToast(`🪜 ปีนบันไดขึ้นช่อง ${dest}!`, 1600);
+      recordTurnFx("ladder", `🪜 ${player.name} ปีนบันไดขึ้นช่อง ${dest}!`, msg);
       soundFX.playLadder();
       soundFX.vibrate([30, 40, 60]);
       await sleep(380);
@@ -934,6 +1029,7 @@
         const msg = `🛡️ โล่พิทักษ์ช่วย ${player.name} ป้องกันงูที่ช่อง ${pos} ไว้ได้!`;
         setStatus(msg);
         addLog(msg);
+        recordTurnFx("shield", msg, msg);
         renderPlayersStatus();
         if (player.isBot) {
           showBoardToast(msg, 1700);
@@ -952,6 +1048,7 @@
       setStatus(msg);
       addLog(msg);
       showBoardToast(`🐍 โดนงูกัด! ไหลลงช่อง ${dest}`, 1600);
+      recordTurnFx("snake", `🐍 ${player.name} โดนงูกัด! ไหลลงช่อง ${dest}`, msg);
       soundFX.playSnake();
       soundFX.vibrate([80, 40, 80]);
       await sleep(420);
@@ -967,6 +1064,7 @@
       setStatus(msg);
       addLog(msg);
       showBoardToast(`🚀 กระโดดข้ามขั้น +4 ช่อง!`, 1500);
+      recordTurnFx("jump", `🚀 ${player.name} กระโดดข้ามขั้นไปช่อง ${dest}!`, msg);
       soundFX.playJump();
       soundFX.vibrate([30, 30, 50]);
       await sleep(360);
@@ -980,6 +1078,12 @@
       if (player.isBot) {
         grantExtraTurn = await resolveBotQuiz(player, q, "quiz", null);
       } else {
+        broadcastOnline({
+          type: "QUIZ_START",
+          playerId: player.id,
+          category: q.category,
+          mode: "quiz"
+        });
         grantExtraTurn = await runHumanQuiz(player, q, "quiz", null);
       }
       return grantExtraTurn;
@@ -992,6 +1096,12 @@
       if (player.isBot) {
         await resolveBotQuiz(player, q, "obstacle", obs);
       } else {
+        broadcastOnline({
+          type: "QUIZ_START",
+          playerId: player.id,
+          category: q.category,
+          mode: "obstacle"
+        });
         await runHumanQuiz(player, q, "obstacle", obs);
       }
       return false;
@@ -1007,6 +1117,7 @@
         const msg = `🛡️ โล่พิทักษ์ช่วย ${player.name} รอดพ้นจาก "${pen.title}"!`;
         setStatus(msg);
         addLog(msg);
+        recordTurnFx("shield", msg, msg);
         renderPlayersStatus();
         if (player.isBot) {
           showBoardToast(msg, 1600);
@@ -1019,6 +1130,7 @@
 
       soundFX.playPenalty();
       soundFX.vibrate(100);
+      recordTurnFx("penalty", `⚡ ${player.name} โดน ${pen.title}`, `⚡ ${player.name} โดน ${pen.title}`);
       if (player.isBot) {
         showBoardToast(`${pen.title}`, 1600);
         await sleep(1100);
@@ -1144,6 +1256,7 @@
               </div>
             `;
             addLog(`✅ ${player.name} ตอบถูกฝ่าด่านอุปสรรค (+20 แต้ม)`);
+            recordTurnFx("correct", `✅ ${player.name} ตอบถูกฝ่าด่านอุปสรรค!`, `✅ ${player.name} ตอบถูกฝ่าด่านอุปสรรค (+20 แต้ม)`);
           } else {
             // สุ่มรางวัลสำหรับคนตอบถูก!
             const reward = QUIZ_REWARDS[Math.floor(Math.random() * QUIZ_REWARDS.length)];
@@ -1157,6 +1270,7 @@
               </div>
             `;
             addLog(`🎁 ${player.name} ตอบถูก! ได้รับ "${reward.name}"`);
+            recordTurnFx("correct", `🎁 ${player.name} ตอบถูก! ได้รับ ${reward.icon} ${reward.name}`, `🎁 ${player.name} ตอบถูก! ได้รับ "${reward.name}"`);
 
             if (reward.type === "jump" || reward.type === "bonus_step") {
               pendingPostAction = async () => {
@@ -1189,6 +1303,7 @@
               </div>
             `;
             addLog(`❌ ${player.name} ตอบผิดที่ด่านอุปสรรค — ${fp.text}`);
+            recordTurnFx("wrong", `❌ ${player.name} ตอบผิด! ${fp.text}`, `❌ ${player.name} ตอบผิดที่ด่านอุปสรรค — ${fp.text}`);
             pendingPostAction = async () => {
               await applyPenalty(player, fp);
             };
@@ -1202,6 +1317,7 @@
               </div>
             `;
             addLog(`❌ ${player.name} ตอบคำถามผิด ถอยหลัง 2 ช่อง`);
+            recordTurnFx("wrong", `❌ ${player.name} ตอบคำถามผิด ถอยหลัง 2 ช่อง`, `❌ ${player.name} ตอบคำถามผิด ถอยหลัง 2 ช่อง`);
             pendingPostAction = async () => {
               const dest = Math.max(1, player.pos - 2);
               await animateStepByStep(player, dest);
@@ -1307,12 +1423,12 @@
   }
 
   // ==================== สลับตาผู้เล่น ====================
-  function advanceTurn(keepSamePlayer) {
+  async function advanceTurn(keepSamePlayer) {
     if (state.isGameOver) return;
+    const actedPlayer = state.players[state.currentTurn];
 
     if (keepSamePlayer) {
-      const active = state.players[state.currentTurn];
-      const msg = `🎲 ${playerLabelText(active)} ได้สิทธิ์ทอยลูกเต๋าต่ออีก 1 ตา!`;
+      const msg = `🎲 ${playerLabelText(actedPlayer)} ได้สิทธิ์ทอยลูกเต๋าต่ออีก 1 ตา!`;
       setStatus(msg);
       showBoardToast(msg, 1500);
     } else {
@@ -1321,11 +1437,26 @@
       setStatus(`ตาของ ${playerLabelText(next)} แล้ว!`);
     }
 
+    if (state.online.active) {
+      await broadcastOnline({
+        type: "TURN_END",
+        playerId: actedPlayer.id,
+        players: clonePlayers(),
+        currentTurn: state.currentTurn,
+        keepSamePlayer: Boolean(keepSamePlayer),
+        sound: state.lastTurnFx.sound,
+        toast: state.lastTurnFx.toast,
+        logMsg: state.lastTurnFx.logMsg
+      });
+    }
+
     state.isBusy = false;
     updateTurnUI();
 
     const activeNow = state.players[state.currentTurn];
-    if (activeNow && activeNow.isBot && !state.isGameOver) {
+    const shouldDriveBot =
+      activeNow && activeNow.isBot && !state.isGameOver && (!state.online.active || state.online.isHost);
+    if (shouldDriveBot) {
       setTimeout(() => {
         if (!state.isGameOver && !state.isBusy && state.players[state.currentTurn]?.isBot) {
           handleRollDice();
@@ -1335,10 +1466,19 @@
   }
 
   // ==================== ฉลองชัยชนะ & ทำเนียบผู้ชนะ ====================
-  async function handlePlayerWin(winner) {
+  async function handlePlayerWin(winner, fromRemote = false) {
     state.isGameOver = true;
     state.isBusy = false;
-    winner.score += 100; // โบนัสเข้าเส้นชัย
+    if (!fromRemote) {
+      winner.score += 100; // โบนัสเข้าเส้นชัย
+      if (state.online.active) {
+        await broadcastOnline({
+          type: "GAME_WIN",
+          winnerId: winner.id,
+          players: clonePlayers()
+        });
+      }
+    }
     renderPlayersStatus();
 
     soundFX.playWin();
@@ -1348,13 +1488,22 @@
     addLog(`🏆 ${playerLabelText(winner)} เข้าเส้นชัยเป็นผู้ชนะ! (+100 แต้มโบนัส)`);
     setStatus(`🏆 ยินดีด้วย! ${winner.name} ชนะเกมบันไดงูผจญภัย!`);
 
-    // บันทึกลงทำเนียบผู้ชนะ (เฉพาะผู้เล่นจริงหรือผู้ชนะทั้งหมด)
+    // บันทึกลงทำเนียบผู้ชนะ
     saveToHallOfFame(winner);
 
     await sleep(650);
 
     el.winnerAvatar.innerHTML = renderAvatarMarkup(winner);
     el.winnerName.textContent = winner.name;
+
+    // ปรับปุ่มเล่นอีกครั้งสำหรับห้องออนไลน์
+    if (state.online.active && !state.online.isHost) {
+      el.playAgainBtn.disabled = true;
+      el.playAgainBtn.textContent = "⏳ รอหัวหน้าห้องเริ่มรอบใหม่";
+    } else {
+      el.playAgainBtn.disabled = false;
+      el.playAgainBtn.textContent = state.online.active ? "🔄 เริ่มรอบใหม่ทั้งห้อง" : "🔄 เล่นอีกครั้ง";
+    }
 
     // หารางวัลพิเศษท้ายเกม
     const topScholar = [...state.players].sort((a, b) => b.correctCount - a.correctCount)[0];
@@ -1508,11 +1657,312 @@
 
   async function openQrModal() {
     el.qrModal.classList.remove("hidden");
-    const url = await resolveShareableUrl();
-    if (!el.qrUrlInput.value) {
-      el.qrUrlInput.value = url;
+    const baseUrl = await resolveShareableUrl();
+    const targetUrl =
+      state.online.active && state.online.roomCode
+        ? `${baseUrl.split("?")[0]}?room=${encodeURIComponent(state.online.roomCode)}`
+        : baseUrl;
+    el.qrUrlInput.value = targetUrl;
+    drawQrForUrl(targetUrl);
+  }
+
+  // ==================== ระบบห้องออนไลน์หลายเครื่อง (Online Multiplayer) ====================
+  function getLocalPlayerProfile() {
+    const p = state.setupPlayers[0];
+    const name = (p.name || "").trim();
+    if (!name) {
+      el.setupError.textContent = "กรุณาตั้งชื่อเข้าเล่นก่อนสร้างหรือเข้าร่วมห้องออนไลน์นะ!";
+      el.setupError.classList.remove("hidden");
+      const inputEl = document.getElementById("playerNameInput_0");
+      if (inputEl) inputEl.focus();
+      return null;
     }
-    drawQrForUrl(el.qrUrlInput.value);
+    el.setupError.classList.add("hidden");
+    return {
+      name,
+      avatar: p.avatar,
+      photo: p.photo || null
+    };
+  }
+
+  function renderOnlineLobby(room) {
+    if (!room) return;
+    el.lobbyRoomCode.textContent = room.code;
+    el.lobbyPlayerCount.textContent = `${room.players.length} / 4 คน`;
+    el.lobbyTransportBadge.textContent =
+      state.online.backend === "server"
+        ? `📶 ออนไลน์ Wi-Fi • ${room.boardSize} ช่อง`
+        : `🌐 ออนไลน์ P2P • ${room.boardSize} ช่อง`;
+
+    el.lobbyPlayersList.innerHTML = room.players
+      .map((p) => {
+        const isMe = p.id === state.online.myPlayerId;
+        const isHostRow = p.id === 0;
+        return `
+          <div class="lobby-player-item">
+            <div class="lobby-player-left">
+              <span class="p-avatar-badge ${p.photo ? "has-photo" : ""}" style="background:${p.color}">${renderAvatarMarkup(p)}</span>
+              <span>${escapeHtml(p.name)}</span>
+            </div>
+            <div>
+              ${isHostRow ? `<span class="lobby-role-tag">👑 หัวหน้าห้อง</span>` : ""}
+              ${isMe ? `<span class="lobby-role-tag is-me">คุณ</span>` : ""}
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    if (state.online.isHost) {
+      el.lobbyHostControls.classList.remove("hidden");
+      el.lobbyGuestNotice.classList.add("hidden");
+      const ready = room.players.length >= 2;
+      el.lobbyStartBtn.disabled = !ready;
+      el.lobbyStartBtn.textContent = ready
+        ? `🚀 เริ่มเกมออนไลน์ (${room.players.length} คน)!`
+        : `⏳ รอเพื่อนเข้าห้อง (${room.players.length}/4 คน)`;
+      el.lobbyStartWithBotBtn.classList.toggle("hidden", ready);
+    } else {
+      el.lobbyHostControls.classList.add("hidden");
+      el.lobbyGuestNotice.classList.remove("hidden");
+    }
+  }
+
+  async function enterOnlineLobby(result) {
+    state.online.active = true;
+    state.online.roomCode = result.code;
+    state.online.myPlayerId = result.playerId;
+    state.online.isHost = result.playerId === 0;
+    state.online.backend = result.backend;
+    state.online.eventQueue = [];
+    state.online.processingQueue = false;
+    state.boardSize = result.room.boardSize;
+
+    const baseUrl = await resolveShareableUrl();
+    const roomUrl = `${baseUrl.split("?")[0]}?room=${encodeURIComponent(result.code)}`;
+    state.online.roomUrl = roomUrl;
+
+    if (typeof QRCodeGen !== "undefined") {
+      try {
+        QRCodeGen.renderToCanvas(el.lobbyQrCanvas, roomUrl, { pixelSize: 220, quietZone: 4 });
+      } catch (_) {}
+    }
+
+    el.lobbyError.classList.add("hidden");
+    renderOnlineLobby(result.room);
+
+    el.setupScreen.classList.remove("active");
+    el.gameScreen.classList.remove("active");
+    el.onlineLobbyScreen.classList.add("active");
+  }
+
+  function setupOnlineClientCallbacks(client) {
+    client.onRoomUpdate = (room) => {
+      if (el.onlineLobbyScreen.classList.contains("active")) {
+        renderOnlineLobby(room);
+      }
+    };
+
+    client.onEvent = (ev) => {
+      state.online.eventQueue.push(ev);
+      drainRemoteEventQueue();
+    };
+
+    client.onError = (msg) => {
+      setStatus(`⚠️ ${msg}`);
+      showBoardToast(`⚠️ ${msg}`, 2400);
+    };
+  }
+
+  async function drainRemoteEventQueue() {
+    if (state.online.processingQueue) return;
+    state.online.processingQueue = true;
+    while (state.online.eventQueue.length > 0) {
+      const ev = state.online.eventQueue.shift();
+      try {
+        await handleRemoteEvent(ev);
+      } catch (_) {}
+    }
+    state.online.processingQueue = false;
+  }
+
+  function playNamedSound(name) {
+    if (name === "ladder") soundFX.playLadder();
+    else if (name === "snake") soundFX.playSnake();
+    else if (name === "jump") soundFX.playJump();
+    else if (name === "correct") soundFX.playCorrect();
+    else if (name === "wrong") soundFX.playWrong();
+    else if (name === "shield") soundFX.playShieldBlock();
+    else if (name === "penalty") soundFX.playPenalty();
+  }
+
+  async function handleRemoteEvent(ev) {
+    if (!ev || !ev.type) return;
+
+    if (ev.type === "GAME_START") {
+      state.boardSize = ev.boardSize || state.boardSize;
+      startNewMatch(clonePlayers(ev.players));
+      return;
+    }
+
+    // ข้ามเหตุการณ์ที่เครื่องนี้เป็นคนส่งเอง (เล่นแอนิเมชันไปแล้ว)
+    if (ev.senderId === state.online.myPlayerId) return;
+
+    if (ev.type === "ROLL_START") {
+      state.isBusy = true;
+      updateTurnUI();
+      const actor = state.players[ev.playerId];
+      if (!actor) return;
+
+      soundFX.playDiceRoll();
+      setStatus(`${playerLabelText(actor)} กำลังทอยลูกเต๋า...`);
+      el.diceFace.classList.add("rolling");
+      for (let i = 0; i < 7; i++) {
+        el.diceFace.className = `dice-face rolling face-${Math.floor(Math.random() * 6) + 1}`;
+        await sleep(55);
+      }
+      el.diceFace.className = `dice-face face-${ev.rolled}`;
+      const rollMsg = `${playerLabelText(actor)} ทอยได้ ${ev.rolled} แต้ม!`;
+      setStatus(rollMsg);
+      addLog(`🎲 ${rollMsg}`);
+      await sleep(220);
+      await animateStepByStep(actor, ev.toPos);
+      return;
+    }
+
+    if (ev.type === "QUIZ_START") {
+      const actor = state.players[ev.playerId];
+      if (!actor) return;
+      const label = ev.mode === "obstacle" ? "🚧 กำลังตอบคำถามฝ่าอุปสรรค" : "❓ กำลังตอบคำถามรับรางวัล";
+      const msg = `${label}: ${actor.name} (${ev.category})`;
+      setStatus(msg);
+      showBoardToast(msg, 2200);
+      return;
+    }
+
+    if (ev.type === "TURN_END") {
+      if (ev.sound) playNamedSound(ev.sound);
+      if (ev.toast) showBoardToast(ev.toast, 1700);
+      if (ev.logMsg) addLog(ev.logMsg);
+
+      const actor = state.players[ev.playerId];
+      const updatedActor = Array.isArray(ev.players)
+        ? ev.players.find((p) => p.id === ev.playerId)
+        : null;
+
+      if (actor && updatedActor && actor.pos !== updatedActor.pos) {
+        await glidePlayerTo(actor, updatedActor.pos);
+      }
+
+      if (Array.isArray(ev.players)) {
+        state.players = clonePlayers(ev.players);
+      }
+      state.currentTurn = typeof ev.currentTurn === "number" ? ev.currentTurn : state.currentTurn;
+      state.isBusy = false;
+
+      const next = state.players[state.currentTurn];
+      if (next) {
+        setStatus(
+          ev.keepSamePlayer
+            ? `🎲 ${playerLabelText(next)} ได้สิทธิ์ทอยต่ออีก 1 ตา!`
+            : `ตาของ ${playerLabelText(next)} แล้ว!`
+        );
+      }
+      updateTurnUI();
+      return;
+    }
+
+    if (ev.type === "GAME_WIN") {
+      if (Array.isArray(ev.players)) {
+        state.players = clonePlayers(ev.players);
+      }
+      const winner = state.players.find((p) => p.id === ev.winnerId) || state.players[0];
+      if (winner) {
+        await handlePlayerWin(winner, true);
+      }
+    }
+  }
+
+  async function handleCreateOnlineRoom() {
+    soundFX.init();
+    const profile = getLocalPlayerProfile();
+    if (!profile) return;
+
+    el.createRoomBtn.disabled = true;
+    el.createRoomBtn.textContent = "⏳ กำลังสร้างห้องออนไลน์...";
+    try {
+      const client = new OnlineClient();
+      state.online.client = client;
+      setupOnlineClientCallbacks(client);
+      const res = await client.createRoom({ boardSize: state.boardSize, player: profile });
+      await enterOnlineLobby(res);
+    } catch (err) {
+      el.setupError.textContent = err.message || "ไม่สามารถสร้างห้องออนไลน์ได้";
+      el.setupError.classList.remove("hidden");
+    } finally {
+      el.createRoomBtn.disabled = false;
+      el.createRoomBtn.textContent = "🏠 สร้างห้องออนไลน์ (ชวนเพื่อนสแกนเข้า)";
+    }
+  }
+
+  async function handleJoinOnlineRoom() {
+    soundFX.init();
+    const profile = getLocalPlayerProfile();
+    if (!profile) return;
+
+    const code = (el.joinRoomCodeInput.value || "").trim();
+    if (!code) {
+      el.setupError.textContent = "กรุณากรอกรหัสห้อง 4 หลักของเพื่อน";
+      el.setupError.classList.remove("hidden");
+      el.joinRoomCodeInput.focus();
+      return;
+    }
+
+    el.joinRoomBtn.disabled = true;
+    el.joinRoomBtn.textContent = "⏳ กำลังเข้า...";
+    try {
+      const client = new OnlineClient();
+      state.online.client = client;
+      setupOnlineClientCallbacks(client);
+      const res = await client.joinRoom({ code, player: profile });
+      await enterOnlineLobby(res);
+    } catch (err) {
+      el.setupError.textContent = err.message || "ไม่สามารถเข้าร่วมห้องได้";
+      el.setupError.classList.remove("hidden");
+    } finally {
+      el.joinRoomBtn.disabled = false;
+      el.joinRoomBtn.textContent = "🔗 เข้าร่วมห้อง";
+    }
+  }
+
+  function leaveOnlineRoom() {
+    if (state.online.client) {
+      state.online.client.leave();
+    }
+    state.online.active = false;
+    state.online.client = null;
+    state.online.roomCode = null;
+    state.online.myPlayerId = null;
+    state.online.isHost = false;
+    state.online.eventQueue = [];
+    state.online.processingQueue = false;
+  }
+
+  function checkInviteUrlParam() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const room = (params.get("room") || "").trim();
+      if (room) {
+        state.mode = "online";
+        el.modeAiBtn.classList.remove("active");
+        el.modePvpBtn.classList.remove("active");
+        el.modeOnlineBtn.classList.add("active");
+        el.joinRoomCodeInput.value = room;
+        el.joinInviteCodeLabel.textContent = room;
+        el.joinInviteBanner.classList.remove("hidden");
+        renderPlayerSetupInputs();
+      }
+    } catch (_) {}
   }
 
   // ==================== Confetti Animation ====================
@@ -1573,6 +2023,7 @@
       state.mode = "ai";
       el.modeAiBtn.classList.add("active");
       el.modePvpBtn.classList.remove("active");
+      el.modeOnlineBtn.classList.remove("active");
       renderPlayerSetupInputs();
     });
 
@@ -1580,7 +2031,68 @@
       state.mode = "pvp";
       el.modePvpBtn.classList.add("active");
       el.modeAiBtn.classList.remove("active");
+      el.modeOnlineBtn.classList.remove("active");
       renderPlayerSetupInputs();
+    });
+
+    el.modeOnlineBtn.addEventListener("click", () => {
+      state.mode = "online";
+      el.modeOnlineBtn.classList.add("active");
+      el.modeAiBtn.classList.remove("active");
+      el.modePvpBtn.classList.remove("active");
+      renderPlayerSetupInputs();
+    });
+
+    // ปุ่มห้องออนไลน์
+    el.createRoomBtn.addEventListener("click", handleCreateOnlineRoom);
+    el.joinRoomBtn.addEventListener("click", handleJoinOnlineRoom);
+    el.leaveLobbyBtn.addEventListener("click", () => {
+      leaveOnlineRoom();
+      el.onlineLobbyScreen.classList.remove("active");
+      el.setupScreen.classList.add("active");
+    });
+
+    el.lobbyStartBtn.addEventListener("click", async () => {
+      if (!state.online.client) return;
+      el.lobbyStartBtn.disabled = true;
+      try {
+        await state.online.client.startGame(false);
+      } catch (err) {
+        el.lobbyError.textContent = err.message || "เริ่มเกมไม่สำเร็จ";
+        el.lobbyError.classList.remove("hidden");
+        el.lobbyStartBtn.disabled = false;
+      }
+    });
+
+    el.lobbyStartWithBotBtn.addEventListener("click", async () => {
+      if (!state.online.client) return;
+      el.lobbyStartWithBotBtn.disabled = true;
+      try {
+        await state.online.client.startGame(true);
+      } catch (err) {
+        el.lobbyError.textContent = err.message || "เริ่มเกมไม่สำเร็จ";
+        el.lobbyError.classList.remove("hidden");
+      } finally {
+        el.lobbyStartWithBotBtn.disabled = false;
+      }
+    });
+
+    el.copyLobbyLinkBtn.addEventListener("click", async () => {
+      if (!state.online.roomUrl) return;
+      try {
+        await navigator.clipboard.writeText(state.online.roomUrl);
+      } catch (_) {}
+      el.copyLobbyLinkBtn.textContent = "✅ คัดลอกลิงก์แล้ว!";
+      setTimeout(() => (el.copyLobbyLinkBtn.textContent = "📋 คัดลอกลิงก์ชวนเพื่อน"), 1800);
+    });
+
+    el.copyLobbyCodeBtn.addEventListener("click", async () => {
+      if (!state.online.roomCode) return;
+      try {
+        await navigator.clipboard.writeText(state.online.roomCode);
+      } catch (_) {}
+      el.copyLobbyCodeBtn.textContent = "✅ คัดลอกรหัสแล้ว!";
+      setTimeout(() => (el.copyLobbyCodeBtn.textContent = "🔢 คัดลอกรหัส"), 1800);
     });
 
     // เลือกขนาดกระดาน
@@ -1669,16 +2181,30 @@
     el.homeBtn.addEventListener("click", () => {
       clearInterval(state.quizTimerId);
       stopConfetti();
+      leaveOnlineRoom();
       state.isGameOver = true;
       el.quizModal.classList.add("hidden");
       el.eventModal.classList.add("hidden");
       el.winModal.classList.add("hidden");
       el.gameScreen.classList.remove("active");
+      el.onlineLobbyScreen.classList.remove("active");
       el.setupScreen.classList.add("active");
     });
 
     // ปุ่มหลังจบเกม
-    el.playAgainBtn.addEventListener("click", () => {
+    el.playAgainBtn.addEventListener("click", async () => {
+      if (state.online.active) {
+        if (state.online.isHost && state.online.client) {
+          el.playAgainBtn.disabled = true;
+          try {
+            await state.online.client.startGame(false);
+          } catch (_) {
+            el.playAgainBtn.disabled = false;
+          }
+        }
+        return;
+      }
+
       const resetPlayers = state.players.map((p) => ({
         ...p,
         pos: 1,
@@ -1693,8 +2219,10 @@
 
     el.backToSetupBtn.addEventListener("click", () => {
       stopConfetti();
+      leaveOnlineRoom();
       el.winModal.classList.add("hidden");
       el.gameScreen.classList.remove("active");
+      el.onlineLobbyScreen.classList.remove("active");
       el.setupScreen.classList.add("active");
     });
 
@@ -1718,4 +2246,5 @@
   // ==================== เริ่มต้นแอป ====================
   renderPlayerSetupInputs();
   bindEvents();
+  checkInviteUrlParam();
 })();

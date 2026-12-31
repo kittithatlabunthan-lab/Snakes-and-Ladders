@@ -29,20 +29,29 @@
         <!-- เลือกโหมดการเล่น -->
         <div class="form-section">
           <label class="section-label">🎮 โหมดการเล่น</label>
-          <div class="segmented-control" role="tablist">
+          <div class="segmented-control segmented-3" role="tablist">
             <button type="button" class="seg-btn active" data-mode="ai" id="modeAiBtn">
               <span class="seg-icon">🤖</span>
               <span>แข่งกับบอท</span>
             </button>
             <button type="button" class="seg-btn" data-mode="pvp" id="modePvpBtn">
               <span class="seg-icon">👥</span>
-              <span>เล่นกับเพื่อน (2–4 คน)</span>
+              <span>เครื่องเดียวกัน</span>
+            </button>
+            <button type="button" class="seg-btn" data-mode="online" id="modeOnlineBtn">
+              <span class="seg-icon">🌐</span>
+              <span>ออนไลน์</span>
             </button>
           </div>
         </div>
 
+        <!-- แบนเนอร์แจ้งเมื่อเข้าผ่านลิงก์/QR ห้องออนไลน์ -->
+        <div id="joinInviteBanner" class="join-invite-banner hidden">
+          🔗 กำลังเข้าร่วมห้องออนไลน์ #<strong id="joinInviteCodeLabel"></strong> — ตั้งชื่อด้านล่างแล้วกดเข้าร่วมได้เลย!
+        </div>
+
         <!-- เลือกขนาดกระดาน -->
-        <div class="form-section">
+        <div class="form-section" id="boardSizeSection">
           <label class="section-label">🗺️ ขนาดกระดาน</label>
           <div class="segmented-control">
             <button type="button" class="seg-btn active" data-size="64" id="size64Btn">
@@ -77,6 +86,30 @@
           🚀 เริ่มเกมผจญภัย!
         </button>
 
+        <!-- กล่องสร้าง/เข้าร่วมห้องออนไลน์หลายเครื่อง -->
+        <div id="onlineActionBox" class="online-action-box hidden">
+          <button type="button" id="createRoomBtn" class="btn btn-primary btn-xl btn-block">
+            🏠 สร้างห้องออนไลน์ (ชวนเพื่อนสแกนเข้า)
+          </button>
+
+          <div class="online-divider"><span>หรือเข้าห้องของเพื่อนด้วยรหัส</span></div>
+
+          <div class="join-room-row">
+            <input
+              type="text"
+              id="joinRoomCodeInput"
+              class="name-input room-code-input"
+              maxlength="6"
+              inputmode="numeric"
+              placeholder="รหัสห้อง 4 หลัก"
+              autocomplete="off"
+            />
+            <button type="button" id="joinRoomBtn" class="btn btn-qr btn-join-room">
+              🔗 เข้าร่วมห้อง
+            </button>
+          </div>
+        </div>
+
         <button type="button" id="openQrFromSetupBtn" class="btn btn-qr btn-block">
           📱 สแกน QR Code เข้าเล่นบนมือถือ
         </button>
@@ -99,6 +132,57 @@
         <span class="legend-chip chip-jump">🚀 กระโดดข้ามขั้น</span>
         <span class="legend-chip chip-obstacle">🚧 ด่านอุปสรรค</span>
         <span class="legend-chip chip-penalty">⚡ บทลงโทษ</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== หน้าห้องรอออนไลน์ (Online Room Lobby) ==================== -->
+  <section id="onlineLobbyScreen" class="screen setup-screen">
+    <div class="setup-container">
+      <div class="card lobby-card">
+        <div class="lobby-top-row">
+          <button type="button" id="leaveLobbyBtn" class="btn btn-soft btn-sm">← ออกจากห้อง</button>
+          <span id="lobbyTransportBadge" class="lobby-transport-badge">🌐 ห้องออนไลน์</span>
+        </div>
+
+        <div class="lobby-code-box">
+          <div class="lobby-code-label">รหัสห้องสำหรับชวนเพื่อน</div>
+          <div id="lobbyRoomCode" class="lobby-code-number">----</div>
+          <div class="lobby-code-actions">
+            <button type="button" id="copyLobbyLinkBtn" class="btn btn-soft btn-sm">📋 คัดลอกลิงก์ชวนเพื่อน</button>
+            <button type="button" id="copyLobbyCodeBtn" class="btn btn-soft btn-sm">🔢 คัดลอกรหัส</button>
+          </div>
+        </div>
+
+        <div class="lobby-qr-section">
+          <div class="lobby-qr-frame">
+            <canvas id="lobbyQrCanvas"></canvas>
+          </div>
+          <p class="lobby-qr-hint">📱 ให้เพื่อนใช้กล้องมือถือสแกน QR นี้เพื่อเข้าห้องเดียวกันทันที!</p>
+        </div>
+
+        <div class="lobby-players-section">
+          <div class="section-header-row">
+            <span class="section-label">👥 ผู้เล่นในห้อง</span>
+            <span id="lobbyPlayerCount" class="board-mode-pill">1 / 4 คน</span>
+          </div>
+          <div id="lobbyPlayersList" class="lobby-players-list"></div>
+        </div>
+
+        <p id="lobbyError" class="error-text hidden"></p>
+
+        <div id="lobbyHostControls" class="lobby-host-controls">
+          <button type="button" id="lobbyStartBtn" class="btn btn-primary btn-xl btn-block" disabled>
+            ⏳ รอเพื่อนเข้าห้อง (อย่างน้อย 2 คน)
+          </button>
+          <button type="button" id="lobbyStartWithBotBtn" class="btn btn-soft btn-sm btn-block hidden">
+            🤖 หรือเพิ่มบอทแล้วเริ่มเล่นเลย
+          </button>
+        </div>
+
+        <div id="lobbyGuestNotice" class="lobby-guest-notice hidden">
+          ⏳ กำลังรอหัวหน้าห้องกดเริ่มเกม... เตรียมพร้อมได้เลย!
+        </div>
       </div>
     </div>
   </section>
@@ -365,6 +449,7 @@
   </div>
 
   <script src="qrcode.js"></script>
+  <script src="multiplayer.js"></script>
   <script src="questions.js"></script>
   <script src="audio.js"></script>
   <script src="game.js"></script>

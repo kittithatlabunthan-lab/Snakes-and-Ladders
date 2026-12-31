@@ -237,6 +237,211 @@ button, input {
   border-radius: 14px;
 }
 
+.segmented-control.segmented-3 {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.segmented-control.segmented-3 .seg-btn {
+  font-size: 0.78rem;
+  padding: 9px 4px;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.join-invite-banner {
+  background: #ecfeff;
+  border: 1.5px solid #67e8f9;
+  color: #155e75;
+  border-radius: 12px;
+  padding: 9px 12px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  margin-bottom: 14px;
+  line-height: 1.45;
+}
+
+.online-action-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.online-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.online-divider::before,
+.online-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #e2e8f0;
+}
+
+.join-room-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.room-code-input {
+  flex: 1;
+  text-align: center;
+  letter-spacing: 0.14em;
+  font-weight: 800;
+  font-size: 1.02rem;
+}
+
+.btn-join-room {
+  margin-top: 0 !important;
+  flex-shrink: 0;
+  padding: 10px 14px;
+  font-size: 0.9rem;
+}
+
+/* ==================== Online Room Lobby ==================== */
+.lobby-card {
+  padding: 18px;
+}
+
+.lobby-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.lobby-transport-badge {
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: #e0f2fe;
+  color: #0369a1;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.lobby-code-box {
+  background: linear-gradient(135deg, #fff7ed, #fef3c7);
+  border: 2px solid #fdba74;
+  border-radius: 18px;
+  padding: 14px;
+  text-align: center;
+  margin-bottom: 14px;
+}
+
+.lobby-code-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #9a3412;
+}
+
+.lobby-code-number {
+  font-size: 2.3rem;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  color: var(--primary-dark);
+  line-height: 1.2;
+  margin: 4px 0 10px;
+}
+
+.lobby-code-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.lobby-qr-section {
+  text-align: center;
+  margin-bottom: 14px;
+}
+
+.lobby-qr-frame {
+  display: inline-block;
+  padding: 10px;
+  background: #fff;
+  border: 2px dashed #fb923c;
+  border-radius: 16px;
+}
+
+.lobby-qr-frame canvas {
+  display: block;
+  width: 170px;
+  height: 170px;
+  image-rendering: pixelated;
+}
+
+.lobby-qr-hint {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.lobby-players-section {
+  margin-bottom: 14px;
+}
+
+.lobby-players-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lobby-player-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+
+.lobby-player-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+.lobby-role-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+.lobby-role-tag.is-me {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.lobby-host-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lobby-guest-notice {
+  text-align: center;
+  background: #f0f9ff;
+  border: 1.5px solid #bae6fd;
+  color: #0369a1;
+  border-radius: 14px;
+  padding: 12px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
 .seg-btn {
   border: none;
   background: transparent;
